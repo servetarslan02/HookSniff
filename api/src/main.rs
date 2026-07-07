@@ -178,7 +178,7 @@ async fn main() -> Result<()> {
     let warmup_pool = pool.clone();
     let warmup_cache = cache_layer.clone();
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(std::time::Duration::from_secs(30));
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(300));
         loop {
             interval.tick().await;
             let _ = sqlx::query("SELECT 1").execute(&warmup_pool).await;
@@ -195,7 +195,7 @@ async fn main() -> Result<()> {
     // ── Buffered webhook counter (flushes every 5s) ──
     let webhook_count_buffer = webhook_count_buffer::WebhookCountBuffer::new(
         pool.clone(),
-        std::time::Duration::from_secs(5),
+        std::time::Duration::from_secs(30),
     );
 
     let feature_flag_service = feature_flags::FeatureFlagService::new(pool.clone()).await;

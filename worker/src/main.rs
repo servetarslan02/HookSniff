@@ -39,7 +39,7 @@
 
 // Item 294: Named constants for magic numbers
 /// Maximum database connections in the pool
-const DB_MAX_CONNECTIONS: u32 = 25;
+const DB_MAX_CONNECTIONS: u32 = 10;
 /// Database connection acquisition timeout
 const DB_ACQUIRE_TIMEOUT_SECS: u64 = 5;
 /// HTTP client request timeout

@@ -86,15 +86,15 @@ pub async fn create_pool(database_url: &str) -> Result<PgPool> {
         clean_url, separator
     );
     let pool = PgPoolOptions::new()
-        .max_connections(15)
-        .min_connections(1)
+        .max_connections(5)                               // Neon free tier: az bağlantı
+        .min_connections(0)                               // Neon auto-suspend çalışsın (5dk boş kalınca kapanır)
         .acquire_timeout(std::time::Duration::from_secs(45))
-        .idle_timeout(std::time::Duration::from_secs(120))
+        .idle_timeout(std::time::Duration::from_secs(30))    // 30sn kullanılmayan bağlantıyı kapat (Neon'u serbest bırak)
         .max_lifetime(std::time::Duration::from_secs(1800))
         .connect(&url_with_encoding)
         .await?;
     run_migrations(&pool).await?;
-    tracing::info!("✅ Database pool created (max=15, connect_timeout=10s)");
+    tracing::info!("✅ Database pool created (min=0, max=5, Neon-optimized, auto-suspend enabled)");
     Ok(pool)
 }
 
