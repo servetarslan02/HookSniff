@@ -89,7 +89,7 @@ pub async fn create_pool(database_url: &str) -> Result<PgPool> {
         .max_connections(5)                               // Neon free tier: az bağlantı
         .min_connections(0)                               // Neon auto-suspend çalışsın (5dk boş kalınca kapanır)
         .acquire_timeout(std::time::Duration::from_secs(45))
-        .idle_timeout(std::time::Duration::from_secs(30))    // 30sn kullanılmayan bağlantıyı kapat (Neon'u serbest bırak)
+        .idle_timeout(std::time::Duration::from_secs(60))    // 30sn kullanılmayan bağlantıyı kapat (Neon'u serbest bırak)
         .max_lifetime(std::time::Duration::from_secs(1800))
         .connect(&url_with_encoding)
         .await?;
