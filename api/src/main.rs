@@ -53,34 +53,21 @@ async fn main() -> Result<()> {
     let db_url = cfg.database_url.clone();
     let redis_url = config::resolve_redis_url();
 
-    // Retry DB connection with exponential backoff
+    // Retry DB connection with exponential backoff — Neon cold start can take 30-60s
     let pool = {
         let mut attempts = 0;
-        let max_attempts = 12;
+        let max_attempts = 8;
         loop {
-            match tokio::time::timeout(
-                std::time::Duration::from_secs(45),
-                db::create_pool(&db_url),
-            ).await {
-                Ok(Ok(p)) => break p,
-                Ok(Err(e)) => {
+            match db::create_pool(&db_url).await {
+                Ok(p) => break p,
+                Err(e) => {
                     attempts += 1;
                     if attempts >= max_attempts {
                         tracing::error!("❌ Database connection failed after {} attempts: {:?}", attempts, e);
                         return Err(e);
                     }
-                    let wait = std::time::Duration::from_secs(5 * attempts as u64);
-                    tracing::warn!("⚠️ DB attempt {}/{} failed: {:?}, retrying in {:?}...", attempts, max_attempts, e, wait);
-                    tokio::time::sleep(wait).await;
-                }
-                Err(_) => {
-                    attempts += 1;
-                    if attempts >= max_attempts {
-                        tracing::error!("❌ Database connection timed out after {} attempts", attempts);
-                        return Err(anyhow::anyhow!("Database connection timed out"));
-                    }
-                    let wait = std::time::Duration::from_secs(5 * attempts as u64);
-                    tracing::warn!("⚠️ DB attempt {}/{} timed out, retrying in {:?}...", attempts, max_attempts, wait);
+                    let wait = std::time::Duration::from_secs(2_u64.pow(attempts));
+                    tracing::warn!("⚠️ Database connection attempt {} failed: {:?}, retrying in {:?}...", attempts, e, wait);
                     tokio::time::sleep(wait).await;
                 }
             }
@@ -178,7 +165,7 @@ async fn main() -> Result<()> {
     let warmup_pool = pool.clone();
     let warmup_cache = cache_layer.clone();
     tokio::spawn(async move {
-        let mut interval = tokio::time::interval(std::time::Duration::from_secs(300));
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(30));
         loop {
             interval.tick().await;
             let _ = sqlx::query("SELECT 1").execute(&warmup_pool).await;
@@ -195,7 +182,7 @@ async fn main() -> Result<()> {
     // ── Buffered webhook counter (flushes every 5s) ──
     let webhook_count_buffer = webhook_count_buffer::WebhookCountBuffer::new(
         pool.clone(),
-        std::time::Duration::from_secs(30),
+        std::time::Duration::from_secs(5),
     );
 
     let feature_flag_service = feature_flags::FeatureFlagService::new(pool.clone()).await;
