@@ -21,6 +21,37 @@ use hooksniff_api::telemetry;
 use hooksniff_api::webhook_count_buffer;
 use hooksniff_api::throttle;
 
+fn build_startup_health_router() -> Router {
+    Router::new()
+        .route("/", get(|| async {
+            axum::Json(serde_json::json!({
+                "service": "HookSniff",
+                "status": "starting",
+                "health": "/health"
+            }))
+        }))
+        .route("/health", get(routes::health::startup_health_check))
+        .route("/api/v1/health", get(routes::health::startup_health_check))
+        .route("/v1/health", get(routes::health::startup_health_check))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{body::Body, http::{Request, StatusCode}};
+
+    #[tokio::test]
+    async fn startup_health_router_returns_ok() {
+        let app = build_startup_health_router();
+        let response = app
+            .oneshot(Request::builder().uri("/health").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     // Install ring as the default CryptoProvider for rustls 0.23+
@@ -41,13 +72,25 @@ async fn main() -> Result<()> {
     let startup_start = std::time::Instant::now();
     let redis_startup = config::redis_startup_timeout();
 
-    // ── CRITICAL: Bind TCP listener FIRST ───────────────────────
-    // Cloud Run startup probe needs to connect to the port immediately.
-    // Health check returns 200 during startup (HEALTH_CHECKS_READY=false).
-    // DB setup happens AFTER port is open, so startup probe always passes.
+    // ── CRITICAL: Start a lightweight health listener immediately ───────────────────────
+    // Cloud Run startup probes need to reach the port before the full app finishes booting.
+    // We serve a minimal /health response here until the full API initialization completes.
     let addr = format!("0.0.0.0:{}", cfg.port);
-    let early_listener = tokio::net::TcpListener::bind(&addr).await?;
-    tracing::info!("🔌 TCP listener bound on port {} (startup probe can connect now)", cfg.port);
+    let startup_listener = tokio::net::TcpListener::bind(&addr).await?;
+    tracing::info!("🔌 Startup health listener bound on port {}", cfg.port);
+
+    let startup_app = build_startup_health_router();
+    let (startup_shutdown_tx, startup_shutdown_rx) = tokio::sync::oneshot::channel();
+    let startup_task = tokio::spawn(async move {
+        if let Err(err) = axum::serve(startup_listener, startup_app)
+            .with_graceful_shutdown(async {
+                let _ = startup_shutdown_rx.await;
+            })
+            .await
+        {
+            tracing::warn!("Startup health server stopped: {err}");
+        }
+    });
 
     // ── Database & core services (parallel) ─────────────────────
     let db_url = cfg.database_url.clone();
@@ -124,8 +167,6 @@ async fn main() -> Result<()> {
             None
         }
     };
-
-    routes::health::set_health_checks_ready();
 
     // ── Redis Streams Queue (webhook fast path) ─────────────────
     // USE_REDIS_QUEUE=true enables Redis queue; otherwise PG-only (safe rollback)
@@ -366,15 +407,17 @@ async fn main() -> Result<()> {
         .layer(axum::Extension(pool.clone()))
         .layer(axum::Extension(readonly_pool));
 
-    // ── Start server — use the listener bound at startup ──
-    tracing::info!("🚀 HookSniff API ready to serve on port {}", cfg.port);
+    // Stop the lightweight startup health server and switch to the full app.
+    let _ = startup_shutdown_tx.send(());
+    let _ = startup_task.await;
 
-    // Use the listener that was bound at the very beginning of startup
-    let listener = early_listener;
-    
+    // ── Start server — bind a fresh listener for the fully initialized app ──
+    tracing::info!("🚀 HookSniff API ready to serve on port {}", cfg.port);
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+
     // Mark health checks as ready AFTER full initialization but BEFORE serving
     routes::health::set_health_checks_ready();
-    
+
     // Serve — all middleware layers, extensions, and routes are fully initialized here
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())

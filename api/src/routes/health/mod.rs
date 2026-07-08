@@ -322,6 +322,21 @@ pub async fn warmup(
     "ok"
 }
 
+/// Lightweight health endpoint used while the service is still booting.
+pub async fn startup_health_check() -> (StatusCode, Json<Value>) {
+    (
+        StatusCode::OK,
+        Json(json!({
+            "status": "starting",
+            "api": {
+                "status": "starting",
+                "uptime_seconds": uptime_seconds()
+            },
+            "phase": "startup"
+        })),
+    )
+}
+
 /// Comprehensive health check that verifies:
 /// - Database connectivity (simple query)
 /// - Queue depth (webhook_queue table)
