@@ -84,7 +84,7 @@ check_secrets() {
     info "Checking secrets in Google Secret Manager..."
     
     REQUIRED_SECRETS=(
-        "hooksniff-db-url"
+        "hooksniff-database-url"
         "hooksniff-redis-url"
         "hooksniff-hmac-secret"
         "hooksniff-jwt-secret"
@@ -263,7 +263,7 @@ verification_checklist() {
     
     # Check 6: Secrets in Secret Manager
     CHECKS_TOTAL=$((CHECKS_TOTAL + 1))
-    if gcloud secrets describe "hooksniff-db-url" --project="$PROJECT_ID" &>/dev/null; then
+    if gcloud secrets describe "hooksniff-database-url" --project="$PROJECT_ID" &>/dev/null; then
         success "✓ Secrets synced to Google Secret Manager"
         CHECKS_PASSED=$((CHECKS_PASSED + 1))
     else

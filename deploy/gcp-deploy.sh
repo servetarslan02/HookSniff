@@ -126,7 +126,7 @@ create_or_update_secret() {
 }
 
 # Create secrets from .env.production
-create_or_update_secret "hooksniff-db-url" "$DATABASE_URL"
+create_or_update_secret "hooksniff-database-url" "$DATABASE_URL"
 create_or_update_secret "hooksniff-redis-url" "$REDIS_URL"
 create_or_update_secret "hooksniff-hmac-secret" "$HMAC_SECRET"
 create_or_update_secret "hooksniff-jwt-secret" "$JWT_SECRET"
@@ -182,7 +182,7 @@ gcloud run deploy "$API_SERVICE" \
     --max-instances=5 \
     --timeout=300 \
     --set-env-vars="APP_ENV=production,RUST_LOG=info,LOG_FORMAT=json,WEBHOOK_FORMAT=standard,MAX_PAYLOAD_BYTES=1048576,RETENTION_DAYS=30,WEBHOOK_TIMESTAMP_TOLERANCE_SECS=300,RATE_LIMIT_STORE=redis,OTEL_ENABLED=${OTEL_ENABLED:-false}" \
-    --set-secrets="DATABASE_URL=hooksniff-db-url:latest,REDIS_URL=hooksniff-redis-url:latest,HMAC_SECRET=hooksniff-hmac-secret:latest,JWT_SECRET=hooksniff-jwt-secret:latest,POLAR_ACCESS_TOKEN=hooksniff-polar-token:latest,POLAR_WEBHOOK_SECRET=hooksniff-polar-webhook-secret:latest,RESEND_API_KEY=hooksniff-resend-api-key:latest" \
+    --set-secrets="DATABASE_URL=hooksniff-database-url:latest,REDIS_URL=hooksniff-redis-url:latest,HMAC_SECRET=hooksniff-hmac-secret:latest,JWT_SECRET=hooksniff-jwt-secret:latest,POLAR_ACCESS_TOKEN=hooksniff-polar-token:latest,POLAR_WEBHOOK_SECRET=hooksniff-polar-webhook-secret:latest,RESEND_API_KEY=hooksniff-resend-api-key:latest" \
     --project="$PROJECT_ID" \
     --quiet
 
@@ -201,7 +201,7 @@ gcloud run deploy "$WORKER_SERVICE" \
     --min-instances=2 \
     --max-instances=10 \
     --set-env-vars="APP_ENV=production,RUST_LOG=info,LOG_FORMAT=json" \
-    --set-secrets="DATABASE_URL=hooksniff-db-url:latest,REDIS_URL=hooksniff-redis-url:latest,HMAC_SECRET=hooksniff-hmac-secret:latest" \
+    --set-secrets="DATABASE_URL=hooksniff-database-url:latest,REDIS_URL=hooksniff-redis-url:latest,HMAC_SECRET=hooksniff-hmac-secret:latest" \
     --project="$PROJECT_ID" \
     --quiet
 

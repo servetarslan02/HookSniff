@@ -112,7 +112,7 @@ gcloud run services update hooksniff-api \
 
 # Set a secret as env var
 gcloud run services update hooksniff-api \
-  --set-secrets "DATABASE_URL=hooksniff-db-url:latest" \
+  --set-secrets "DATABASE_URL=hooksniff-database-url:latest" \
   --region europe-west1
 
 # Update revision (triggers new deployment)
